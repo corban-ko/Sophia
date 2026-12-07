@@ -1,0 +1,758 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Pillar 3: Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'faithkate123komumech@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['Fashion', 'Thrift', 'Beauty', 'Accessories', 'Gadgets'];
+    }
+
+    function isSafeImageMedia(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 350000
+        && (
+          val.matches('^https://.*')
+          || val.matches('^/src/assets/.*')
+          || val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isSafeVideoUrl(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 500
+        && (val.matches('^https://.*') || val.matches('^/src/assets/.*'));
+    }
+
+    // --- Pillar 2: Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'accountType', 'city', 'avatarInitials', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'accountType', 'city', 'avatarInitials', 'avatarUrl', 'followersCount', 'vendorId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
+        && data.accountType in ['customer', 'vendor']
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.avatarInitials is string && data.avatarInitials.size() >= 1 && data.avatarInitials.size() <= 4
+        && (!('avatarUrl' in data) || isSafeImageMedia(data.avatarUrl))
+        && (!('followersCount' in data) || (data.followersCount is number && data.followersCount >= 0))
+        && (!('vendorId' in data) || isValidId(data.vendorId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'deliveryAddress', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVendor(data, vendorId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'name', 'handle', 'city', 'neighborhood',
+          'category', 'initials', 'accentHex', 'bio', 'boostTier',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'name', 'handle', 'city', 'neighborhood',
+          'category', 'initials', 'avatarUrl', 'followersCount', 'accentHex', 'bio', 'boostTier',
+          'verificationStatus', 'completedOrdersCount', 'lostDisputesCount',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.id == vendorId
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 40 && data.handle.matches('^@[a-zA-Z0-9_\\.]+$')
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 40
+        && data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 50
+        && isValidCategory(data.category)
+        && data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 4
+        && (!('avatarUrl' in data) || isSafeImageMedia(data.avatarUrl))
+        && (!('followersCount' in data) || (data.followersCount is number && data.followersCount >= 0))
+        && data.accentHex is string && data.accentHex.size() == 7 && data.accentHex.matches('^#[0-9A-Fa-f]{6}$')
+        && data.bio is string && data.bio.size() >= 4 && data.bio.size() <= 240
+        && data.boostTier in ['Standard', 'Feed Spotlight', 'Verified Pro']
+        && (!('verificationStatus' in data) || data.verificationStatus in ['unverified', 'pending', 'verified', 'rejected'])
+        && (!('completedOrdersCount' in data) || (data.completedOrdersCount is number && data.completedOrdersCount >= 0))
+        && (!('lostDisputesCount' in data) || (data.lostDisputesCount is number && data.lostDisputesCount >= 0))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVendorVerification(data, vendorId) {
+      return data.keys().hasAll([
+          'vendorId', 'ownerUid', 'vendorName', 'phoneNumber', 'phoneConfirmed',
+          'idType', 'idCardUrl', 'status', 'submittedAt'
+        ])
+        && data.keys().hasOnly([
+          'vendorId', 'ownerUid', 'vendorName', 'phoneNumber', 'phoneConfirmed',
+          'idType', 'idCardUrl', 'status', 'adminNote', 'submittedAt', 'reviewedAt'
+        ])
+        && data.vendorId == vendorId
+        && isValidId(data.vendorId)
+        && isValidId(data.ownerUid)
+        && data.vendorName is string && data.vendorName.size() >= 2 && data.vendorName.size() <= 60
+        && data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 30
+        && data.phoneConfirmed is bool
+        && data.idType in ['NIN Slip', 'Voter Card', 'Driver License', 'Passport']
+        && isSafeImageMedia(data.idCardUrl)
+        && data.status in ['pending', 'verified', 'rejected']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 240))
+        && data.submittedAt is timestamp
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp);
+    }
+
+    function isValidEscrowOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'buyerUid', 'buyerName', 'vendorId', 'vendorOwnerUid',
+          'itemsSummary', 'itemSubtotalNaira', 'deliveryPartner', 'deliveryFeeNaira',
+          'platformCommissionNaira', 'totalPaidNaira', 'riderName', 'riderPlate',
+          'routeLabel', 'etaLabel', 'stepIndex', 'deliveryCode', 'escrowStatus',
+          'trackingCode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'buyerUid', 'buyerName', 'vendorId', 'vendorOwnerUid',
+          'itemsSummary', 'itemSubtotalNaira', 'deliveryPartner', 'deliveryFeeNaira',
+          'platformCommissionNaira', 'totalPaidNaira', 'riderName', 'riderPlate',
+          'routeLabel', 'etaLabel', 'stepIndex', 'deliveryCode', 'deliveredAtMs',
+          'autoReleasePausedAtMs', 'escrowStatus', 'payoutSplitBuyerNaira',
+          'payoutSplitVendorNaira', 'trackingCode', 'problemReason', 'problemNote',
+          'problemMediaUrls', 'problemHasVideo', 'problemVideoUrl', 'problemOpenedAtMs',
+          'vendorReplyText', 'vendorRepliedAtMs', 'adminDecision', 'adminNote',
+          'resolvedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.id == orderId
+        && isValidId(data.id)
+        && isValidId(data.buyerUid)
+        && data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 80
+        && isValidId(data.vendorId)
+        && isValidId(data.vendorOwnerUid)
+        && data.itemsSummary is string && data.itemsSummary.size() >= 2 && data.itemsSummary.size() <= 240
+        && data.itemSubtotalNaira is number && data.itemSubtotalNaira > 0 && data.itemSubtotalNaira <= 50000000
+        && data.deliveryPartner in ['Gokada Express', 'GIG Logistics', 'Kwik Rider']
+        && data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 && data.deliveryFeeNaira <= 1000000
+        && data.platformCommissionNaira is number && data.platformCommissionNaira >= 0 && data.platformCommissionNaira <= 5000000
+        && data.totalPaidNaira is number && data.totalPaidNaira > 0 && data.totalPaidNaira <= 55000000
+        && data.riderName is string && data.riderName.size() >= 2 && data.riderName.size() <= 80
+        && data.riderPlate is string && data.riderPlate.size() >= 2 && data.riderPlate.size() <= 40
+        && data.routeLabel is string && data.routeLabel.size() >= 2 && data.routeLabel.size() <= 180
+        && data.etaLabel is string && data.etaLabel.size() >= 2 && data.etaLabel.size() <= 160
+        && data.stepIndex is number && data.stepIndex >= 0 && data.stepIndex <= 3
+        && data.deliveryCode is string && data.deliveryCode.size() == 6 && data.deliveryCode.matches('^[0-9]{6}$')
+        && (!('deliveredAtMs' in data) || (data.deliveredAtMs is number && data.deliveredAtMs >= 0))
+        && (!('autoReleasePausedAtMs' in data) || (data.autoReleasePausedAtMs is number && data.autoReleasePausedAtMs >= 0))
+        && data.escrowStatus in ['Held in Escrow', 'Released to Vendor', 'Dispute Review', 'Refunded to Buyer', 'Split Resolved']
+        && (!('payoutSplitBuyerNaira' in data) || (data.payoutSplitBuyerNaira is number && data.payoutSplitBuyerNaira >= 0))
+        && (!('payoutSplitVendorNaira' in data) || (data.payoutSplitVendorNaira is number && data.payoutSplitVendorNaira >= 0))
+        && data.trackingCode is string && data.trackingCode.size() >= 2 && data.trackingCode.size() <= 40
+        && (!('problemReason' in data) || data.problemReason in ['not_received', 'wrong_item', 'damaged', 'not_as_shown'])
+        && (!('problemNote' in data) || (data.problemNote is string && data.problemNote.size() <= 400))
+        && (!('problemMediaUrls' in data) || (data.problemMediaUrls is list && data.problemMediaUrls.size() >= 1 && data.problemMediaUrls.size() <= 3 && isSafeImageMedia(data.problemMediaUrls[0])))
+        && (!('problemHasVideo' in data) || data.problemHasVideo is bool)
+        && (!('problemVideoUrl' in data) || isSafeVideoUrl(data.problemVideoUrl))
+        && (!('problemOpenedAtMs' in data) || (data.problemOpenedAtMs is number && data.problemOpenedAtMs >= 0))
+        && (!('vendorReplyText' in data) || (data.vendorReplyText is string && data.vendorReplyText.size() <= 400))
+        && (!('vendorRepliedAtMs' in data) || (data.vendorRepliedAtMs is number && data.vendorRepliedAtMs >= 0))
+        && (!('adminDecision' in data) || data.adminDecision in ['refund_buyer', 'pay_vendor', 'split'])
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && (!('resolvedAtMs' in data) || (data.resolvedAtMs is number && data.resolvedAtMs >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll(['newSellerOrderLimitNaira', 'updatedAt'])
+        && data.keys().hasOnly(['newSellerOrderLimitNaira', 'updatedAt'])
+        && data.newSellerOrderLimitNaira is number
+        && data.newSellerOrderLimitNaira >= 1000
+        && data.newSellerOrderLimitNaira <= 10000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClip(data, clipId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'vendorId', 'title', 'category', 'clipKind',
+          'durationSec', 'priceNaira', 'haggleFloorNaira', 'stockCount',
+          'sizesOrSpecs', 'selectedSpec', 'caption', 'fallbackTone',
+          'likes', 'saves', 'isBoosted', 'isPublished', 'videoHighlights',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'vendorId', 'title', 'category', 'clipKind',
+          'durationSec', 'priceNaira', 'haggleFloorNaira', 'stockCount',
+          'sizesOrSpecs', 'selectedSpec', 'caption', 'imageUrl', 'photoUrls', 'videoUrl', 'hasVideo', 'fallbackTone',
+          'likes', 'saves', 'isBoosted', 'isPublished', 'sponsorTag',
+          'videoHighlights', 'createdAt', 'updatedAt'
+        ])
+        && data.id == clipId
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.vendorId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 90
+        && isValidCategory(data.category)
+        && data.clipKind in ['Styling', 'Unboxing', 'Tech Demo', 'Quality Check']
+        && data.durationSec is number && data.durationSec > 0 && data.durationSec <= 180
+        && data.priceNaira is number && data.priceNaira > 0 && data.priceNaira <= 50000000
+        && data.haggleFloorNaira is number && data.haggleFloorNaira > 0 && data.haggleFloorNaira <= data.priceNaira
+        && data.stockCount is number && data.stockCount >= 0 && data.stockCount <= 10000
+        && data.sizesOrSpecs is list && data.sizesOrSpecs.size() >= 1 && data.sizesOrSpecs.size() <= 10 && data.sizesOrSpecs[0] is string
+        && data.selectedSpec is string && data.selectedSpec.size() >= 1 && data.selectedSpec.size() <= 40
+        && data.caption is string && data.caption.size() >= 2 && data.caption.size() <= 300
+        && (!('imageUrl' in data) || isSafeImageMedia(data.imageUrl))
+        && (!('photoUrls' in data) || (data.photoUrls is list && data.photoUrls.size() >= 1 && data.photoUrls.size() <= 4 && isSafeImageMedia(data.photoUrls[0])))
+        && (!('videoUrl' in data) || isSafeVideoUrl(data.videoUrl))
+        && (!('hasVideo' in data) || data.hasVideo is bool)
+        && data.fallbackTone is string && data.fallbackTone.size() >= 1 && data.fallbackTone.size() <= 100
+        && data.likes is number && data.likes >= 0
+        && data.saves is number && data.saves >= 0
+        && data.isBoosted is bool
+        && data.isPublished is bool
+        && (!('sponsorTag' in data) || (data.sponsorTag is string && data.sponsorTag.size() <= 80))
+        && data.videoHighlights is list && data.videoHighlights.size() >= 1 && data.videoHighlights.size() <= 6 && data.videoHighlights[0] is string
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveRoom(data, roomId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'vendorId', 'title', 'isLive', 'viewers',
+          'sponsorName', 'sponsorPerk', 'pinnedClipId', 'pinnedTitle',
+          'pinnedBuyNowNaira', 'pinnedCurrentBidNaira', 'pinnedHighestBidder',
+          'pinnedRemainingUnits', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'vendorId', 'title', 'isLive', 'viewers',
+          'sponsorName', 'sponsorPerk', 'coverImageUrl', 'pinnedClipId', 'pinnedTitle',
+          'pinnedBuyNowNaira', 'pinnedCurrentBidNaira', 'pinnedHighestBidder',
+          'pinnedRemainingUnits', 'pinnedImageUrl', 'createdAt', 'updatedAt'
+        ])
+        && data.id == roomId
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.vendorId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.isLive is bool
+        && data.viewers is number && data.viewers >= 0 && data.viewers <= 1000000
+        && data.sponsorName is string && data.sponsorName.size() >= 2 && data.sponsorName.size() <= 60
+        && data.sponsorPerk is string && data.sponsorPerk.size() >= 2 && data.sponsorPerk.size() <= 140
+        && (!('coverImageUrl' in data) || isSafeImageMedia(data.coverImageUrl))
+        && isValidId(data.pinnedClipId)
+        && data.pinnedTitle is string && data.pinnedTitle.size() >= 2 && data.pinnedTitle.size() <= 90
+        && data.pinnedBuyNowNaira is number && data.pinnedBuyNowNaira > 0 && data.pinnedBuyNowNaira <= 50000000
+        && data.pinnedCurrentBidNaira is number && data.pinnedCurrentBidNaira > 0 && data.pinnedCurrentBidNaira <= 50000000
+        && data.pinnedHighestBidder is string && data.pinnedHighestBidder.size() >= 1 && data.pinnedHighestBidder.size() <= 60
+        && data.pinnedRemainingUnits is number && data.pinnedRemainingUnits >= 0 && data.pinnedRemainingUnits <= 10000
+        && (!('pinnedImageUrl' in data) || isSafeImageMedia(data.pinnedImageUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveMessage(data, roomId, messageId) {
+      return data.keys().hasAll(['id', 'roomId', 'senderUid', 'user', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'roomId', 'senderUid', 'user', 'text', 'bidNaira', 'createdAt'])
+        && data.id == messageId
+        && data.roomId == roomId
+        && isValidId(data.id)
+        && isValidId(data.roomId)
+        && isValidId(data.senderUid)
+        && data.user is string && data.user.size() >= 1 && data.user.size() <= 50
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 300
+        && (!('bidNaira' in data) || (data.bidNaira is number && data.bidNaira > 0 && data.bidNaira <= 50000000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data, conversationId) {
+      return data.keys().hasAll([
+          'id', 'customerUid', 'customerName', 'vendorId', 'vendorOwnerUid',
+          'vendorName', 'vendorInitials', 'vendorAccentHex',
+          'lastMessageText', 'lastSenderUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'customerUid', 'customerName', 'customerAvatarUrl', 'vendorId', 'vendorOwnerUid',
+          'vendorName', 'vendorAvatarUrl', 'vendorInitials', 'vendorAccentHex',
+          'clipId', 'clipTitle', 'lastMessageText', 'lastSenderUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id == conversationId
+        && isValidId(data.id)
+        && isValidId(data.customerUid)
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 60
+        && (!('customerAvatarUrl' in data) || isSafeImageMedia(data.customerAvatarUrl))
+        && isValidId(data.vendorId)
+        && isValidId(data.vendorOwnerUid)
+        && data.vendorName is string && data.vendorName.size() >= 2 && data.vendorName.size() <= 60
+        && (!('vendorAvatarUrl' in data) || isSafeImageMedia(data.vendorAvatarUrl))
+        && data.vendorInitials is string && data.vendorInitials.size() >= 1 && data.vendorInitials.size() <= 4
+        && data.vendorAccentHex is string && data.vendorAccentHex.size() == 7 && data.vendorAccentHex.matches('^#[0-9A-Fa-f]{6}$')
+        && (!('clipId' in data) || isValidId(data.clipId))
+        && (!('clipTitle' in data) || (data.clipTitle is string && data.clipTitle.size() >= 1 && data.clipTitle.size() <= 90))
+        && data.lastMessageText is string && data.lastMessageText.size() <= 300
+        && isValidId(data.lastSenderUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, conversationId, messageId) {
+      return data.keys().hasAll(['id', 'conversationId', 'senderUid', 'senderRole', 'senderName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'conversationId', 'senderUid', 'senderRole', 'senderName', 'text', 'clipTitle', 'createdAt'])
+        && data.id == messageId
+        && data.conversationId == conversationId
+        && isValidId(data.id)
+        && isValidId(data.conversationId)
+        && isValidId(data.senderUid)
+        && data.senderRole in ['customer', 'vendor']
+        && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && (!('clipTitle' in data) || (data.clipTitle is string && data.clipTitle.size() >= 1 && data.clipTitle.size() <= 90))
+        && data.createdAt is timestamp;
+    }
+
+    function isConversationParticipant(conversationId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/conversations/$(conversationId))
+        && (
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.customerUid == request.auth.uid
+          || get(/databases/$(database)/documents/conversations/$(conversationId)).data.vendorOwnerUid == request.auth.uid
+        );
+    }
+
+    // --- Collection Rules ---
+
+    match /userProfiles/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'accountType', 'city', 'avatarInitials', 'avatarUrl', 'vendorId', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    match /userPrivate/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'phone', 'deliveryAddress', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    match /vendors/{vendorId} {
+      allow get: if isValidId(vendorId) && (resource == null || existing().isActive == true || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if existing().isActive == true || (isSignedIn() && existing().ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(vendorId)
+        && isValidVendor(incoming(), vendorId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(vendorId)
+        && isValidVendor(incoming(), vendorId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Store owner updates storefront profile, avatar, or submits verification pending status
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'handle', 'city', 'neighborhood', 'category', 'initials', 'avatarUrl', 'accentHex', 'bio', 'boostTier', 'verificationStatus', 'isActive', 'updatedAt'
+            ])
+            && (!('verificationStatus' in incoming().diff(existing()).affectedKeys()) || incoming().verificationStatus == 'pending'))
+          ||
+          // Action 2: Authenticated user follows or unfollows vendor or updates completed orders after delivery
+          (existing().isActive == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt'])
+            && incoming().followersCount is number
+            && incoming().followersCount >= 0)
+          ||
+          (existing().isActive == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['completedOrdersCount', 'updatedAt'])
+            && incoming().completedOrdersCount is number
+            && incoming().completedOrdersCount >= 0)
+          ||
+          // Action 3: Admin approves/rejects verification or updates dispute counts
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'verificationStatus', 'completedOrdersCount', 'lostDisputesCount', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(vendorId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    match /vendorVerifications/{vendorId} {
+      allow get: if isSignedIn()
+        && isValidId(vendorId)
+        && (resource == null || existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(vendorId)
+        && isValidVendorVerification(incoming(), vendorId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().submittedAt == request.time
+        && (!exists(/databases/$(database)/documents/vendors/$(vendorId))
+            || get(/databases/$(database)/documents/vendors/$(vendorId)).data.ownerUid == request.auth.uid);
+
+      allow update: if isVerifiedUser()
+        && isValidId(vendorId)
+        && isValidVendorVerification(incoming(), vendorId)
+        && incoming().vendorId == existing().vendorId
+        && incoming().ownerUid == existing().ownerUid
+        && (
+          (existing().ownerUid == request.auth.uid
+            && incoming().status == 'pending'
+            && incoming().submittedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'vendorName', 'phoneNumber', 'phoneConfirmed', 'idType', 'idCardUrl', 'status', 'submittedAt'
+            ]))
+          ||
+          (isAdmin()
+            && incoming().status in ['verified', 'rejected']
+            && incoming().submittedAt == existing().submittedAt
+            && incoming().reviewedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminNote', 'reviewedAt'
+            ]))
+        );
+
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn()
+        && isValidId(orderId)
+        && (resource == null || existing().buyerUid == request.auth.uid || existing().vendorOwnerUid == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (existing().buyerUid == request.auth.uid || existing().vendorOwnerUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidEscrowOrder(incoming(), orderId)
+        && incoming().buyerUid == request.auth.uid
+        && incoming().escrowStatus == 'Held in Escrow'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidEscrowOrder(incoming(), orderId)
+        && incoming().id == existing().id
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().vendorId == existing().vendorId
+        && incoming().vendorOwnerUid == existing().vendorOwnerUid
+        && incoming().deliveryCode == existing().deliveryCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Buyer updates delivery progress, confirms received / auto-releases, or opens a problem report
+          (existing().buyerUid == request.auth.uid
+            && existing().escrowStatus == 'Held in Escrow'
+            && (
+              (incoming().escrowStatus == 'Held in Escrow'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['stepIndex', 'etaLabel', 'deliveredAtMs', 'updatedAt']))
+              ||
+              (incoming().escrowStatus == 'Released to Vendor'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['stepIndex', 'escrowStatus', 'etaLabel', 'deliveredAtMs', 'resolvedAtMs', 'updatedAt']))
+              ||
+              (incoming().escrowStatus == 'Dispute Review'
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'escrowStatus', 'etaLabel', 'autoReleasePausedAtMs',
+                  'problemReason', 'problemNote', 'problemMediaUrls', 'problemHasVideo',
+                  'problemVideoUrl', 'problemOpenedAtMs', 'updatedAt'
+                ]))
+            ))
+          ||
+          // Tier 2: Vendor dispatches / delivers, enters matching 6-digit code at delivery, or replies within 48h to a problem
+          (existing().vendorOwnerUid == request.auth.uid
+            && (
+              (existing().escrowStatus == 'Held in Escrow'
+                && incoming().escrowStatus == 'Held in Escrow'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['stepIndex', 'etaLabel', 'deliveredAtMs', 'updatedAt']))
+              ||
+              (existing().escrowStatus == 'Held in Escrow'
+                && existing().stepIndex == 3
+                && incoming().escrowStatus == 'Released to Vendor'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['escrowStatus', 'etaLabel', 'resolvedAtMs', 'updatedAt']))
+              ||
+              (existing().escrowStatus == 'Dispute Review'
+                && incoming().escrowStatus == 'Dispute Review'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['vendorReplyText', 'vendorRepliedAtMs', 'updatedAt']))
+            ))
+          ||
+          // Tier 3: Admin resolves open problem report (Refund buyer, Pay vendor, or Split)
+          (isAdmin()
+            && existing().escrowStatus == 'Dispute Review'
+            && incoming().escrowStatus in ['Refunded to Buyer', 'Released to Vendor', 'Split Resolved']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'escrowStatus', 'etaLabel', 'adminDecision', 'adminNote',
+              'payoutSplitBuyerNaira', 'payoutSplitVendorNaira', 'resolvedAtMs', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if false;
+    }
+
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && isValidId(configId)
+        && configId == 'settings'
+        && isValidPlatformSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /clips/{clipId} {
+      allow get: if isValidId(clipId) && (resource == null || existing().isPublished == true || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if existing().isPublished == true || (isSignedIn() && existing().ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(clipId)
+        && isValidClip(incoming(), clipId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/vendors/$(incoming().vendorId))
+        && get(/databases/$(database)/documents/vendors/$(incoming().vendorId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidId(clipId)
+        && isValidClip(incoming(), clipId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().vendorId == existing().vendorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Vendor Owner edits their posted item
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'clipKind', 'priceNaira', 'haggleFloorNaira', 'stockCount',
+              'caption', 'imageUrl', 'photoUrls', 'videoUrl', 'hasVideo', 'isBoosted', 'isPublished', 'sponsorTag', 'selectedSpec', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Authenticated shopper likes or unlikes a clip
+          (existing().isPublished == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'updatedAt'])
+            && (incoming().likes == existing().likes + 1 || incoming().likes == existing().likes - 1))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(clipId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    match /liveRooms/{roomId} {
+      allow get: if isValidId(roomId) && (resource == null || existing().isLive == true || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if existing().isLive == true || (isSignedIn() && existing().ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidLiveRoom(incoming(), roomId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/vendors/$(incoming().vendorId))
+        && get(/databases/$(database)/documents/vendors/$(incoming().vendorId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidLiveRoom(incoming(), roomId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().vendorId == existing().vendorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Host vendor manages broadcast state or pinned product
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'isLive', 'pinnedClipId', 'pinnedTitle', 'pinnedBuyNowNaira',
+              'pinnedCurrentBidNaira', 'pinnedHighestBidder', 'pinnedRemainingUnits',
+              'pinnedImageUrl', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Authenticated shopper places a higher live bid
+          (existing().isLive == true
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'pinnedCurrentBidNaira', 'pinnedHighestBidder', 'updatedAt'
+            ])
+            && incoming().pinnedCurrentBidNaira > existing().pinnedCurrentBidNaira)
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(roomId)
+        && existing().ownerUid == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(roomId)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/liveRooms/$(roomId));
+
+        allow list: if isValidId(roomId)
+          && exists(/databases/$(database)/documents/liveRooms/$(roomId))
+          && existing().roomId == roomId;
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidLiveMessage(incoming(), roomId, messageId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/liveRooms/$(roomId))
+          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.isLive == true;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && existing().senderUid == request.auth.uid;
+      }
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn()
+        && isValidId(conversationId)
+        && (resource == null || existing().customerUid == request.auth.uid || existing().vendorOwnerUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (existing().customerUid == request.auth.uid || existing().vendorOwnerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(conversationId)
+        && isValidConversation(incoming(), conversationId)
+        && (incoming().customerUid == request.auth.uid || incoming().vendorOwnerUid == request.auth.uid)
+        && incoming().lastSenderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          !exists(/databases/$(database)/documents/vendors/$(incoming().vendorId))
+          || get(/databases/$(database)/documents/vendors/$(incoming().vendorId)).data.ownerUid == incoming().vendorOwnerUid
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(conversationId)
+        && isValidConversation(incoming(), conversationId)
+        && (existing().customerUid == request.auth.uid || existing().vendorOwnerUid == request.auth.uid)
+        && incoming().id == existing().id
+        && incoming().customerUid == existing().customerUid
+        && incoming().vendorId == existing().vendorId
+        && incoming().vendorOwnerUid == existing().vendorOwnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().lastSenderUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessageText', 'lastSenderUid', 'clipId', 'clipTitle',
+          'customerName', 'customerAvatarUrl', 'vendorName', 'vendorAvatarUrl', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isConversationParticipant(conversationId);
+
+        allow list: if isValidId(conversationId)
+          && isConversationParticipant(conversationId)
+          && existing().conversationId == conversationId;
+
+        allow create: if isVerifiedUser()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), conversationId, messageId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isConversationParticipant(conversationId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

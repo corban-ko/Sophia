@@ -1,0 +1,599 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public non-PII profile for Sophia customers and vendors",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "User display name or nickname"
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["customer", "vendor"],
+          "description": "Active marketplace mode selected by the user"
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Neighborhood or city for local Lagos/Nigeria shopping"
+        },
+        "avatarInitials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4,
+          "description": "Short initials shown when no profile picture is uploaded"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250000,
+          "description": "Profile picture URL or compressed raster image data URI"
+        },
+        "followersCount": {
+          "type": "number",
+          "description": "Follower count for the user profile"
+        },
+        "vendorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional ID of the user's owned storefront in /vendors"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": ["uid", "displayName", "accountType", "city", "avatarInitials", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated private PII document readable and writable strictly by the owning user",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "VendorStore": {
+      "title": "VendorStore",
+      "description": "Vendor storefront profile linked to an authenticated vendor user",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^@[a-zA-Z0-9_\\.]+$"
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Fashion", "Thrift", "Beauty", "Accessories", "Gadgets"]
+        },
+        "initials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "avatarUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250000
+        },
+        "followersCount": {
+          "type": "number"
+        },
+        "accentHex": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 240
+        },
+        "boostTier": {
+          "type": "string",
+          "enum": ["Standard", "Feed Spotlight", "Verified Pro"]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["unverified", "pending", "verified", "rejected"]
+        },
+        "completedOrdersCount": {
+          "type": "number"
+        },
+        "lostDisputesCount": {
+          "type": "number"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "name",
+        "handle",
+        "city",
+        "neighborhood",
+        "category",
+        "initials",
+        "accentHex",
+        "bio",
+        "boostTier",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductClipDoc": {
+      "title": "ProductClipDoc",
+      "description": "Shoppable product clip with mandatory photo and video published by a vendor",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vendorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 90
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Fashion", "Thrift", "Beauty", "Accessories", "Gadgets"]
+        },
+        "clipKind": {
+          "type": "string",
+          "enum": ["Styling", "Unboxing", "Tech Demo", "Quality Check"]
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "priceNaira": {
+          "type": "number"
+        },
+        "haggleFloorNaira": {
+          "type": "number"
+        },
+        "stockCount": {
+          "type": "number"
+        },
+        "sizesOrSpecs": {
+          "type": "array"
+        },
+        "selectedSpec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 350000
+        },
+        "photoUrls": {
+          "type": "array"
+        },
+        "videoUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "hasVideo": {
+          "type": "boolean"
+        },
+        "fallbackTone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "likes": {
+          "type": "number"
+        },
+        "saves": {
+          "type": "number"
+        },
+        "isBoosted": {
+          "type": "boolean"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "sponsorTag": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "videoHighlights": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "vendorId",
+        "title",
+        "category",
+        "clipKind",
+        "durationSec",
+        "priceNaira",
+        "haggleFloorNaira",
+        "stockCount",
+        "sizesOrSpecs",
+        "selectedSpec",
+        "caption",
+        "fallbackTone",
+        "likes",
+        "saves",
+        "isBoosted",
+        "isPublished",
+        "videoHighlights",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveRoomDoc": {
+      "title": "LiveRoomDoc",
+      "description": "Live shopping broadcast room hosted by a verified vendor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "isLive": { "type": "boolean" },
+        "viewers": { "type": "number" },
+        "sponsorName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "sponsorPerk": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "coverImageUrl": { "type": "string", "minLength": 1, "maxLength": 350000 },
+        "pinnedClipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pinnedTitle": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "pinnedBuyNowNaira": { "type": "number" },
+        "pinnedCurrentBidNaira": { "type": "number" },
+        "pinnedHighestBidder": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "pinnedRemainingUnits": { "type": "number" },
+        "pinnedImageUrl": { "type": "string", "minLength": 1, "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "vendorId",
+        "title",
+        "isLive",
+        "viewers",
+        "sponsorName",
+        "sponsorPerk",
+        "pinnedClipId",
+        "pinnedTitle",
+        "pinnedBuyNowNaira",
+        "pinnedCurrentBidNaira",
+        "pinnedHighestBidder",
+        "pinnedRemainingUnits",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveRoomMessageDoc": {
+      "title": "LiveRoomMessageDoc",
+      "description": "Real-time viewer chat or bid inside a live shopping room",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "bidNaira": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "senderUid", "user", "text", "createdAt"]
+    },
+    "ConversationDoc": {
+      "title": "ConversationDoc",
+      "description": "Direct customer-to-vendor conversation metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "customerAvatarUrl": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "vendorAvatarUrl": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "vendorInitials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "vendorAccentHex": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "clipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clipTitle": { "type": "string", "minLength": 1, "maxLength": 90 },
+        "lastMessageText": { "type": "string", "maxLength": 300 },
+        "lastSenderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "customerUid",
+        "customerName",
+        "vendorId",
+        "vendorOwnerUid",
+        "vendorName",
+        "vendorInitials",
+        "vendorAccentHex",
+        "lastMessageText",
+        "lastSenderUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessageDoc": {
+      "title": "ChatMessageDoc",
+      "description": "Direct message sent between a customer and a vendor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["customer", "vendor"] },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "clipTitle": { "type": "string", "minLength": 1, "maxLength": 90 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "senderUid", "senderRole", "senderName", "text", "createdAt"]
+    },
+    "VendorVerificationDoc": {
+      "title": "VendorVerificationDoc",
+      "description": "Isolated PII vendor verification submission containing phone number and ID card photo",
+      "type": "object",
+      "properties": {
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "phoneNumber": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "phoneConfirmed": { "type": "boolean" },
+        "idType": { "type": "string", "enum": ["NIN Slip", "Voter Card", "Driver License", "Passport"] },
+        "idCardUrl": { "type": "string", "minLength": 1, "maxLength": 350000 },
+        "status": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vendorId", "ownerUid", "vendorName", "phoneNumber", "phoneConfirmed", "idType", "idCardUrl", "status", "submittedAt"]
+    },
+    "EscrowOrderDoc": {
+      "title": "EscrowOrderDoc",
+      "description": "Escrow-protected order with 6-digit delivery code, 3-day auto-release countdown, problem reports, and admin resolution",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemsSummary": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "itemSubtotalNaira": { "type": "number" },
+        "deliveryPartner": { "type": "string", "enum": ["Gokada Express", "GIG Logistics", "Kwik Rider"] },
+        "deliveryFeeNaira": { "type": "number" },
+        "platformCommissionNaira": { "type": "number" },
+        "totalPaidNaira": { "type": "number" },
+        "riderName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "riderPlate": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "routeLabel": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "etaLabel": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "stepIndex": { "type": "number" },
+        "deliveryCode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "deliveredAtMs": { "type": "number" },
+        "autoReleasePausedAtMs": { "type": "number" },
+        "escrowStatus": { "type": "string", "enum": ["Held in Escrow", "Released to Vendor", "Dispute Review", "Refunded to Buyer", "Split Resolved"] },
+        "payoutSplitBuyerNaira": { "type": "number" },
+        "payoutSplitVendorNaira": { "type": "number" },
+        "trackingCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "problemReason": { "type": "string", "enum": ["not_received", "wrong_item", "damaged", "not_as_shown"] },
+        "problemNote": { "type": "string", "maxLength": 400 },
+        "problemMediaUrls": { "type": "array" },
+        "problemHasVideo": { "type": "boolean" },
+        "problemVideoUrl": { "type": "string", "maxLength": 500 },
+        "problemOpenedAtMs": { "type": "number" },
+        "vendorReplyText": { "type": "string", "maxLength": 400 },
+        "vendorRepliedAtMs": { "type": "number" },
+        "adminDecision": { "type": "string", "enum": ["refund_buyer", "pay_vendor", "split"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "resolvedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "buyerUid",
+        "buyerName",
+        "vendorId",
+        "vendorOwnerUid",
+        "itemsSummary",
+        "itemSubtotalNaira",
+        "deliveryPartner",
+        "deliveryFeeNaira",
+        "platformCommissionNaira",
+        "totalPaidNaira",
+        "riderName",
+        "riderPlate",
+        "routeLabel",
+        "etaLabel",
+        "stepIndex",
+        "deliveryCode",
+        "escrowStatus",
+        "trackingCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlatformSettingsDoc": {
+      "title": "PlatformSettingsDoc",
+      "description": "Global marketplace trust settings controlled by admin",
+      "type": "object",
+      "properties": {
+        "newSellerOrderLimitNaira": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["newSellerOrderLimitNaira", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public customer or vendor account metadata keyed by Auth UID"
+    },
+    "/userPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only PII record containing email, phone, and delivery address"
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/VendorStore" },
+      "description": "Vendor storefront records owned by verified users"
+    },
+    "/vendorVerifications/{vendorId}": {
+      "schema": { "$ref": "#/entities/VendorVerificationDoc" },
+      "description": "Private vendor phone & ID verification submissions reviewed by admin"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/EscrowOrderDoc" },
+      "description": "Escrow orders with 6-digit delivery code, 3-day timer, and problem reports"
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformSettingsDoc" },
+      "description": "Global marketplace limits configured by admin"
+    },
+    "/clips/{clipId}": {
+      "schema": { "$ref": "#/entities/ProductClipDoc" },
+      "description": "Shoppable clips published by vendors and browsed in Discover & Me"
+    },
+    "/liveRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/LiveRoomDoc" },
+      "description": "Live shopping broadcasts hosted by vendors"
+    },
+    "/liveRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LiveRoomMessageDoc" },
+      "description": "Real-time live chat and live bid messages inside a live room"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/ConversationDoc" },
+      "description": "Direct customer-to-vendor chat threads"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageDoc" },
+      "description": "Direct messages between a customer and vendor"
+    }
+  }
+}

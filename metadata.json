@@ -1,0 +1,6 @@
+{
+  "name": "Sophia",
+  "description": "Pan-African social commerce app for shoppable product videos, vendor communities, structured haggling, escrow checkout, and delivery tracking.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
